@@ -7,6 +7,7 @@ import org.example.Generacion.GeneradorIR;
 import org.example.Semantico.CheckLexer;
 import org.example.Semantico.Semantico;
 import org.example.errores.ErrorCompilacion;
+import org.example.errores.ErrorInterno;
 import org.example.errores.ErrorSemantico;
 import org.example.errores.EscuchaErrores;
 import org.example.parser.MicroCLexer;
@@ -318,9 +319,17 @@ public class frontend extends JFrame {
             columna = es.getColumna();
         }
 
-        String mensaje = error.getMessage() != null ? error.getMessage() : error.toString();
-        if (!(error instanceof ErrorCompilacion) && !(error instanceof ErrorSemantico)) {
-            mensaje = "Error: " + mensaje;
+        String mensaje;
+        if (error instanceof ErrorCompilacion || error instanceof ErrorSemantico) {
+            // Error en el programa del usuario: ya trae línea, columna y descripción
+            mensaje = error.getMessage();
+        } else if (error instanceof IOException) {
+            mensaje = "No se pudo guardar el archivo .ll: " + error.getMessage();
+        } else {
+            // Cualquier otra excepción es un bug del compilador, no del programa
+            String detalle = (error instanceof ErrorInterno) ? error.getMessage() : error.toString();
+            mensaje = "Error interno del compilador (no es un error en tu programa): " + detalle;
+            error.printStackTrace();
         }
         escribirConsola(mensaje + "\n");
 

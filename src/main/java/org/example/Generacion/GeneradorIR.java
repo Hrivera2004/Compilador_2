@@ -6,7 +6,8 @@ import org.example.TablaSymbolos.TablaSimbolos;
 import org.example.parser.MicroCBaseVisitor;
 import org.example.parser.MicroCParser;
 import org.example.enums.Tipo;
-
+import org.example.errores.ErrorInterno;
+import java.util.*;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.*;
@@ -105,7 +106,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
             case "<=" -> "sle";
             case ">"  -> "sgt";
             case ">=" -> "sge";
-            default -> throw new IllegalStateException(
+            default -> throw new ErrorInterno(
                     "Operador relacional desconocido"
             );
         };
@@ -127,7 +128,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         String op = switch (ctx.eq_op().getText()) {
             case "==" -> "eq";
             case "!=" -> "ne";
-            default -> throw new IllegalStateException(
+            default -> throw new ErrorInterno(
                     "Operador de igualdad desconocido"
             );
         };
@@ -200,7 +201,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
 
         if (primero.equals("break")) {
             if (destinosBreak.isEmpty()) {
-                throw new IllegalStateException(
+                throw new ErrorInterno(
                         "break fuera de un while"
                 );
             }
@@ -211,7 +212,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
 
         if (primero.equals("continue")) {
             if (destinosContinue.isEmpty()) {
-                throw new IllegalStateException(
+                throw new ErrorInterno(
                         "continue fuera de un while"
                 );
             }
@@ -273,6 +274,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
             if(dentroDeFuncion){
                 String ptr = "%" + nombre + ".addr";
                 emitir(ptr + " = alloca " + tipo);
+                emitir("store " + tipo + " 0, ptr " + ptr);
                 Valor act = new Valor(ptr,tipo);
                 varsLocales.put(nombre, act);
             } else {
@@ -352,7 +354,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
                     case 'n' -> bytesLLVM.append("\\0A");
                     case '\\' -> bytesLLVM.append("\\5C");
                     case '"' -> bytesLLVM.append("\\22");
-                    default -> throw new IllegalStateException(
+                    default -> throw new ErrorInterno(
                             "Escape de string no soportado: \\" + escape
                     );
                 }
@@ -399,7 +401,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
 
         Simbolo f = tabla.funciones().get(nombre);
         if (f == null) {
-            throw new IllegalStateException("Función sin firma en la tabla: " + nombre);
+            throw new ErrorInterno("Función sin firma en la tabla: " + nombre);
         }
         String retorno = retornoLLVM(f);
         List<String> params = paramsLLVM(f);
@@ -440,7 +442,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         Valor formato = visit(argumentos.getFirst());
 
         if (!formato.tipo().equals("ptr")) {
-            throw new IllegalStateException(
+            throw new ErrorInterno(
                     "printf esperaba un formato de tipo string"
             );
         }
@@ -466,7 +468,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
                     "call void @microc_printf_i8(ptr " + formato.ref()
                             + ", i8 " + valor.ref() + ")"
             );
-            default -> throw new IllegalStateException(
+            default -> throw new ErrorInterno(
                     "printf recibió un tipo no imprimible: " + valor.tipo()
             );
         }
@@ -482,7 +484,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         Valor formato = visit(argumentos.getFirst());
 
         if (!formato.tipo().equals("ptr")) {
-            throw new IllegalStateException(
+            throw new ErrorInterno(
                     "scanf esperaba un formato de tipo string"
             );
         }
@@ -502,7 +504,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
             return new Valor(temporal, "i8");
         }
 
-        throw new IllegalStateException(
+        throw new ErrorInterno(
                 "Formato de scanf no soportado: " + textoFormato
         );
     }
@@ -547,7 +549,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
             case Caracter -> "i8";
             case Cadena -> "ptr";
             case Void -> "void";
-            case Error -> throw new IllegalStateException("Tipo Error en el generador");
+            case Error -> throw new ErrorInterno("Tipo Error en el generador");
         };
     }
     private static String retornoLLVM(Simbolo f) {
@@ -577,7 +579,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         if (f.identifier() != null && f.getChildCount() == 1) {
             return f.identifier().getText();
         }
-        throw new IllegalStateException("El lado izquierdo = no es una variable");
+        throw new ErrorInterno("El lado izquierdo = no es una variable");
     }
 
     private Valor operar(String op, Valor izq, Valor der) {
@@ -593,7 +595,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         if (v == null)
             v = varsGlobales.get(nombre);
         if (v == null)
-            throw new IllegalStateException("Variable no declarada: " + nombre);
+            throw new ErrorInterno("Variable no declarada: " + nombre);
         return v;
     }
 

@@ -90,6 +90,7 @@ statement
     | 'return' ';'
     | 'return' expression ';'
     | 'while' '(' expression ')' statement
+    | 'repeat' statement 'until' '(' expression ')' ';'
     | 'if' '(' expression ')' statement
     | 'if' '(' expression ')' statement 'else' statement
     | '{' statement_list '}'

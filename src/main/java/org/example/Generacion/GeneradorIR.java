@@ -199,6 +199,10 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
             return generarWhile(ctx);
         }
 
+        if (primero.equals("repeat")) {
+            return generarRepeat(ctx);
+        }
+
         if (primero.equals("break")) {
             if (destinosBreak.isEmpty()) {
                 throw new ErrorInterno(
@@ -286,8 +290,6 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         return null;
     }
 
-
-
     @Override
     public Valor visitFunction_definition(MicroCParser.Function_definitionContext ctx){
         varsLocales.clear();
@@ -334,6 +336,30 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     }
 
     //helpers
+    private Valor generarRepeat(MicroCParser.StatementContext ctx) {
+        String etiquetaCuerpo = nuevaEtiqueta("repeat_body");
+        String etiquetaCondicion = nuevaEtiqueta("repeat_cond");
+        String etiquetaFin = nuevaEtiqueta("repeat_fin");
+        abrirBloque(etiquetaCuerpo);
+
+        destinosBreak.push(etiquetaFin);
+        destinosContinue.push(etiquetaCondicion);
+
+        try {
+            visit(ctx.statement(0));
+        } finally {
+            destinosBreak.pop();
+            destinosContinue.pop();
+        }
+
+        abrirBloque(etiquetaCondicion);
+        Valor condicion = comoCondicion(visit(ctx.expression()));
+        terminar("br i1 " + condicion.ref() + ", label %" + etiquetaFin + ", label %" + etiquetaCuerpo);
+
+        abrirBloque(etiquetaFin);
+        return null;
+    }
+
     private Valor registrarCadena(String literal) {
         Valor existente = poolStrings.get(literal);
 

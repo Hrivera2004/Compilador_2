@@ -181,7 +181,7 @@ public class Semantico extends MicroCBaseVisitor<Void> {
         if ("break".equals(primerElemento)) {
             if (ciclosActivos == 0) {
                 error(ctx.getStart(),
-                        "'break' solo puede utilizarse dentro de un while");
+                        "'break' solo puede utilizarse dentro de un while o repeat");
             }
             return null;
         }
@@ -189,8 +189,21 @@ public class Semantico extends MicroCBaseVisitor<Void> {
         if ("continue".equals(primerElemento)) {
             if (ciclosActivos == 0) {
                 error(ctx.getStart(),
-                        "'continue' solo puede utilizarse dentro de un while");
+                        "'continue' solo puede utilizarse dentro de un while o repeat");
             }
+            return null;
+        }
+
+        if ("repeat".equals(primerElemento)) {
+            ciclosActivos++;
+            try {
+                visit(ctx.statement(0));
+            } finally {
+                ciclosActivos--;
+            }
+
+            validarCondicion(ctx.expression());
+            visit(ctx.expression());
             return null;
         }
 

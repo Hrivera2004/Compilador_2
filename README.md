@@ -80,6 +80,10 @@ runtime/runtime.c             printf/scanf de Micro-C implementados en C
 - Variables globales: `@nombre = global i16 0`. Variables locales y parámetros: `alloca` en el bloque `entry`; las locales empiezan en 0.
 - Las comparaciones producen `i1`; se extienden a `i16` cuando se usan como valor (por ejemplo, en `printf("%d", a < b)`).
 - `printf` y `scanf` se llaman a través del runtime: `microc_printf_text`, `microc_printf_i16`, `microc_printf_i8`, `microc_scan_i16` y `microc_scan_i8`.
+- `while (c) S`: bloques `while_cond` → `while_body` → `while_fin`; la condición se evalúa antes del cuerpo.
+- `repeat S until (c);`: bloques `repeat_body` → `repeat_cond` → `repeat_fin`. El cuerpo corre al menos una vez y el ciclo **termina cuando la condición es verdadera** (al revés que `do-while`): `br i1 c, label %repeat_fin, label %repeat_body`. `break` va a `repeat_fin` y `continue` va a `repeat_cond`.
+- `repeat` y `until` son palabras reservadas: no se pueden usar como nombres de variables o funciones.
+- Para decidir si una función `int`/`char` retorna en todas sus rutas, el semántico acepta: `return`, `if/else` con ambas ramas que retornan, `while (constante ≠ 0)` sin `break`, y `repeat` sin `break` cuyo cuerpo siempre retorna (sin `continue`) o con `until (0)`.
 - El código que queda después de un `return`, `break` o `continue` se coloca en un bloque `muerto<N>` sin predecesores, para que el IR siga siendo válido.
 
 ## Pruebas
@@ -96,6 +100,12 @@ Están en `src/main/java/org/example/pruebas/`. Cada archivo indica en el coment
 | `while_anidado.c` | `while` anidados; `break` y `continue` solo afectan al ciclo interno | — |
 | `if_ambas_ramas_return.c` | `if/else` (y `else if`) donde todas las ramas retornan | — |
 | `codigo_despues_return.c` | Código inalcanzable después de `return`, también en funciones `void` y dentro de un `while` | — |
+| `repeat_until.c` | `repeat ... until`: el cuerpo corre al menos una vez, `break`/`continue`, `repeat` dentro de `while` | — |
+| `repeat_until_anidado.c` | `return` dentro del cuerpo, `repeat` anidado, `until (1)`, cuerpo que solo hace `break` | — |
+| `ciclo_siempre_retorna.c` | Funciones que solo retornan dentro de un `repeat` o de un `while (1)` (el semántico debe aceptarlas) | — |
+| `error_repeat_break_sin_return.c` | `repeat` con `break` antes del `return`: la función puede no retornar (error semántico, línea 6) | — |
+| `error_until_sin_repeat.c` | `until` sin su `repeat` (error sintáctico, línea 8) | — |
+| `error_repeat_condicion_void.c` | Condición de `until` de tipo `void` (error semántico, línea 12) | — |
 | `printf_c_porcentaje.c` | `printf` con `%c` y con `%%` | — |
 | `limite_menos_32768.c` | `-32768`, `0x8000` y desbordamiento de 16 bits | — |
 | `error_rango.c` | `32768` sin signo no cabe en 16 bits (error léxico, línea 8) | — |

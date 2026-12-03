@@ -859,8 +859,59 @@ public class Semantico extends MicroCBaseVisitor<Void> {
             case "if" -> ctx.statement().size() == 2
                     && siempreRetorna(ctx.statement(0))
                     && siempreRetorna(ctx.statement(1));
+            // while (constante distinta de 0) sin break: el ciclo nunca termina,
+            // así que la ejecución nunca llega al final de la función
+            case "while" -> esConstante(ctx.expression(), true)
+                    && !contieneSalto(ctx.statement(0), "break");
+            // repeat: el cuerpo corre al menos una vez. Nunca se sale del ciclo
+            // sin retornar si no hay break y además:
+            //  - until (0): el ciclo es infinito, o
+            //  - el cuerpo siempre retorna y no hay continue (un continue salta a
+            //    la condición, que podría ser verdadera y salir sin retornar)
+            case "repeat" -> !contieneSalto(ctx.statement(0), "break")
+                    && (esConstante(ctx.expression(), false)
+                        || (siempreRetorna(ctx.statement(0))
+                            && !contieneSalto(ctx.statement(0), "continue")));
             default -> false;
         };
+    }
+
+    /**
+     * ¿Hay un break/continue (según {@code salto}) que afecte al ciclo actual?
+     * No entra a ciclos internos, porque sus break/continue son de ese ciclo.
+     */
+    private boolean contieneSalto(MicroCParser.StatementContext ctx, String salto) {
+        String primero = ctx.getChild(0).getText();
+        return switch (primero) {
+            case "while", "repeat" -> false;
+            case "if" -> ctx.statement().stream().anyMatch(s -> contieneSalto(s, salto));
+            case "{" -> contieneSalto(ctx.statement_list(), salto);
+            default -> primero.equals(salto);
+        };
+    }
+
+    private boolean contieneSalto(MicroCParser.Statement_listContext ctx, String salto) {
+        return (ctx.statement_list() != null && contieneSalto(ctx.statement_list(), salto))
+                || contieneSalto(ctx.statement(), salto);
+    }
+
+    /**
+     * ¿La condición es una constante entera literal (decimal o hex, quizás entre
+     * paréntesis)? Con {@code verdadera} pide que sea distinta de 0; si no, que sea 0.
+     */
+    private boolean esConstante(MicroCParser.ExpressionContext ctx, boolean verdadera) {
+        String texto = ctx.getText();
+        while (texto.startsWith("(") && texto.endsWith(")")) {
+            texto = texto.substring(1, texto.length() - 1);
+        }
+        try {
+            long valor = texto.toLowerCase().startsWith("0x")
+                    ? Long.parseLong(texto.substring(2), 16)
+                    : Long.parseLong(texto);
+            return verdadera ? valor != 0 : valor == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
 }

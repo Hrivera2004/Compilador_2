@@ -61,6 +61,9 @@ public class frontend extends JFrame {
     private static final int TAB_FUENTE = 0;
     private static final int TAB_CONSOLA = 3;
 
+    /** Tipo de optimización que aplica el compilador; se muestra en la pestaña "IR optimizado". */
+    private static final String TIPO_OPTIMIZACION = "Optimización: Constant Folding (plegado de constantes)";
+
     private final JLabel jLabel_file = new JLabel("-");
     private final JButton jButton_load = boton("Cargar");
     private final JButton jButton_compile = boton("Compilar");
@@ -71,6 +74,7 @@ public class frontend extends JFrame {
     private final JTextArea numerosLinea = new JTextArea("1");
     private final JTextArea ir = new JTextArea();
     private final JTextArea irOptimizado = new JTextArea();
+    private final JLabel etiquetaOptimizacion = new JLabel(TIPO_OPTIMIZACION);
     private final JTextArea consola = new JTextArea();
     private final JTextField entrada = new JTextField();
 
@@ -108,7 +112,7 @@ public class frontend extends JFrame {
         // Pestañas
         pestanas.addTab("Fuente", crearEditor());
         pestanas.addTab("IR", new JScrollPane(areaSoloLectura(ir)));
-        pestanas.addTab("IR optimizado", new JScrollPane(areaSoloLectura(irOptimizado)));
+        pestanas.addTab("IR optimizado", crearPanelOptimizado());
         pestanas.addTab("Consola", crearConsola());
         pestanas.setPreferredSize(new Dimension(900, 600));
         mostrarIROptimizado("Optimización pendiente");
@@ -188,6 +192,18 @@ public class frontend extends JFrame {
         return panel;
     }
 
+    /** Pestaña "IR optimizado": etiqueta con el tipo de optimización arriba y el IR debajo. */
+    private JPanel crearPanelOptimizado() {
+        etiquetaOptimizacion.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        etiquetaOptimizacion.setForeground(new Color(0, 102, 102));
+        etiquetaOptimizacion.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(etiquetaOptimizacion, BorderLayout.NORTH);
+        panel.add(new JScrollPane(areaSoloLectura(irOptimizado)), BorderLayout.CENTER);
+        return panel;
+    }
+
     private static JTextArea areaSoloLectura(JTextArea area) {
         area.setEditable(false);
         area.setFont(MONO);
@@ -258,38 +274,44 @@ public class frontend extends JFrame {
         llActual = null;
 
         // Se compila en segundo plano para que la ventana no se congele
-        new SwingWorker<String, Void>() {
+        new SwingWorker<ResultadoIR, Void>() {
             private File salida;
 
             @Override
-            protected String doInBackground() throws Exception {
-                String codigoIR = generarIR(codigo);
+            protected ResultadoIR doInBackground() throws Exception {
+                ResultadoIR resultado = generarIR(codigo);
                 String base = archivo.getName().replaceFirst("\\.[^.]+$", "");
                 salida = new File(archivo.getParentFile(), base + ".ll");
-                Files.writeString(salida.toPath(), codigoIR, StandardCharsets.UTF_8);
-                return codigoIR;
+                Files.writeString(salida.toPath(), resultado.ir(), StandardCharsets.UTF_8);
+                return resultado;
             }
 
             @Override
             protected void done() {
                 jButton_compile.setEnabled(true);
                 try {
-                    String codigoIR = get();
-                    ir.setText(codigoIR);
+                    ResultadoIR resultado = get();
+                    ir.setText(resultado.ir());
                     ir.setCaretPosition(0);
+                    mostrarIROptimizado("; Constant Folding: " + resultado.plegadas()
+                            + " operaciones calculadas en compilación\n\n" + resultado.irOptimizado());
                     llActual = salida;
                     escribirConsola("Compilación exitosa. IR guardado en " + salida.getAbsolutePath() + "\n");
                     jButton_run.setEnabled(proceso == null);
                 } catch (Exception ex) {
                     Throwable causa = ex.getCause() != null ? ex.getCause() : ex;
+                    mostrarIROptimizado("Optimización pendiente");
                     mostrarError(causa);
                 }
             }
         }.execute();
     }
 
-    /** Corre todas las fases del compilador y devuelve el IR. Lanza la excepción del primer error. */
-    private static String generarIR(String codigo) {
+    /** IR sin optimizar, IR con Constant Folding y cuántas operaciones se plegaron. */
+    private record ResultadoIR(String ir, String irOptimizado, int plegadas) {}
+
+    /** Corre todas las fases del compilador y devuelve el IR normal y el optimizado. Lanza la excepción del primer error. */
+    private static ResultadoIR generarIR(String codigo) {
         EscuchaErrores escucha = new EscuchaErrores();
 
         MicroCLexer lexer = new MicroCLexer(CharStreams.fromString(codigo));
@@ -304,7 +326,10 @@ public class frontend extends JFrame {
         new CheckLexer().visit(tree);
         Semantico s = new Semantico();
         s.visit(tree);
-        return new GeneradorIR(s.getTabla()).generar(tree);
+        String codigoIR = new GeneradorIR(s.getTabla()).generar(tree);
+        GeneradorIR optimizador = new GeneradorIR(s.getTabla(), true);
+        String codigoOptimizado = optimizador.generar(tree);
+        return new ResultadoIR(codigoIR, codigoOptimizado, optimizador.getPlegadas());
     }
 
     private void mostrarError(Throwable error) {

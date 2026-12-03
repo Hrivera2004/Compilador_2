@@ -18,8 +18,25 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     private final TablaSimbolos tabla;
     private final Set<String> funcionesDefinidas = new HashSet<>();
 
+    // true: aplica Constant Folding (plegado de constantes) mientras genera el IR.
+    private final boolean optimizar;
+    // Calculo para mostrar en el frontend
+    private int plegadas;
+
+    // Genera el IR sin optimizar.
     public GeneradorIR(TablaSimbolos tabla) {
+        this(tabla, false);
+    }
+
+    // genera el IR aplicando Constant Folding. */
+    public GeneradorIR(TablaSimbolos tabla, boolean optimizar) {
         this.tabla = tabla;
+        this.optimizar = optimizar;
+    }
+
+    // MA solo para llamar la variable global
+    public int getPlegadas() {
+        return plegadas;
     }
 
     //buffers para cargar el flujo
@@ -206,7 +223,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         if (primero.equals("break")) {
             if (destinosBreak.isEmpty()) {
                 throw new ErrorInterno(
-                        "break fuera de un while"
+                        "break fuera de un while o repeat"
                 );
             }
 
@@ -217,7 +234,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
         if (primero.equals("continue")) {
             if (destinosContinue.isEmpty()) {
                 throw new ErrorInterno(
-                        "continue fuera de un while"
+                        "continue fuera de un while o repeat"
                 );
             }
 
@@ -609,6 +626,10 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     }
 
     private Valor operar(String op, Valor izq, Valor der) {
+        Valor plegado = plegarAritmetica(op, izq, der);
+        if (plegado != null) {
+            return plegado;
+        }
         izq = convertir(izq, "i16");
         der = convertir(der, "i16");
         String t = nuevoTemp();
@@ -647,6 +668,13 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     }
     private Valor convertir(Valor v, String destino) {
         if (v.tipo().equals(destino)) return v;
+
+        // Constant Folding: sext/zext/trunc de una constante se calcula aquí
+        Integer c = literal(v);
+        if (c != null && destino.startsWith("i")) {
+            plegadas++;
+            return new Valor(String.valueOf(ajustar(c, destino)), destino);
+        }
 
         String t = nuevoTemp();
         if (bits(v.tipo()) < bits(destino)) {
@@ -695,6 +723,10 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     }
 
     private Valor comparar(String op, Valor izq, Valor der) {
+        Valor plegado = plegarComparacion(op, izq, der);
+        if (plegado != null) {
+            return plegado;
+        }
         izq = convertir(izq, "i16");
         der = convertir(der, "i16");
         String t = nuevoTemp();
@@ -705,6 +737,13 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     private Valor comoCondicion(Valor valor) {
         if (valor.tipo().equals("i1")) {
             return valor;
+        }
+
+        // Constant Folding: "icmp ne <constante>, 0" se resuelve en compilación
+        Integer c = literal(valor);
+        if (c != null) {
+            plegadas++;
+            return new Valor(c != 0 ? "1" : "0", "i1");
         }
 
         String t = nuevoTemp();
@@ -802,5 +841,76 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
 
         abrirBloque(etiquetaFin);
         return null;
+    }
+
+    // Optimización: Constant Folding (plegado de constantes)
+
+
+    // Valor de una constante entera (i1, i8 o i16) o null si no lo es o si no se optimiza.
+    private Integer literal(Valor v) {
+        if (!optimizar || v == null || !v.tipo().startsWith("i") || !esConstanteLit(v)) {
+            return null;
+        }
+        try {
+            return ajustar(Integer.parseInt(v.ref()), v.tipo());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    // Recorta un valor al ancho del tipo LLVM
+    private int ajustar(int valor, String tipo) {
+        return switch (tipo) {
+            case "i1" -> valor & 1;
+            case "i8" -> (byte) valor;
+            default -> (short) valor;    // i16
+        };
+    }
+
+    // add, sub, mul y sdiv entre dos constantes
+    private Valor plegarAritmetica(String op, Valor izq, Valor der) {
+        Integer a = literal(izq);
+        Integer b = literal(der);
+        if (a == null || b == null) {
+            return null;
+        }
+        int r;
+        switch (op) {
+            case "add" -> r = a + b;
+            case "sub" -> r = a - b;
+            case "mul" -> r = a * b;
+            case "sdiv" -> {
+                // x / 0 y -32768 / -1 no están definidos en LLVM: se dejan para ejecución
+                if (b == 0 || (a == Short.MIN_VALUE && b == -1)) {
+                    return null;
+                }
+                r = a / b;
+            }
+            default -> {
+                return null;
+            }
+        }
+        plegadas++;
+        return new Valor(String.valueOf((short) r), "i16");   // desborde de 16 bits como en i16
+    }
+
+    //icmp entre dos constantes -> devuelve la constante i1 (que es booleano)
+    private Valor plegarComparacion(String op, Valor izq, Valor der) {
+        Integer a = literal(izq);
+        Integer b = literal(der);
+        if (a == null || b == null) {
+            return null;
+        }
+        boolean r = switch (op) {
+            case "eq" -> a.intValue() == b.intValue();
+            case "ne" -> a.intValue() != b.intValue();
+            case "slt" -> a < b;
+            case "sle" -> a <= b;
+            case "sgt" -> a > b;
+            case "sge" -> a >= b;
+            default -> throw new ErrorInterno("Comparación desconocida: " + op);
+        };
+        plegadas++;
+        return new Valor(r ? "1" : "0", "i1");
     }
 }

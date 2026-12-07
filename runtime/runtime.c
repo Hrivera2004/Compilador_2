@@ -13,7 +13,9 @@ static void microc_init_io(void) {
 
 void microc_printf_text(const char *formato) {
     microc_init_io();
-    printf(formato);
+    if (formato != NULL) {
+        printf("%s", formato);
+    }
     fflush(stdout);
 }
 

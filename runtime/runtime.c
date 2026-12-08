@@ -12,11 +12,15 @@ static void microc_init_io(void) {
 }
 
 void microc_printf_text(const char *formato) {
-    microc_init_io();
-    if (formato != NULL) {
-        printf("%s", formato);
+    if (formato == NULL) {
+        return;
     }
-    fflush(stdout);
+    for (int i = 0; formato[i] != '\0'; i++) {
+        if (formato[i] == '%' && formato[i + 1] == '%') {
+            i++;
+        }
+        putchar(formato[i]);
+    }
 }
 
 void microc_printf_i16(const char *formato, int16_t valor) {

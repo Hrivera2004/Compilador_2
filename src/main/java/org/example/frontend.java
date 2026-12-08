@@ -275,7 +275,6 @@ public class frontend extends JFrame {
         escribir("Generando runtime.ll con clang...\n");
         try {
             Process clang = new ProcessBuilder("clang", "-S", "-emit-llvm",
-                    "-Wno-format-security", "-Wno-deprecated-declarations",
                     runtimeC.getAbsolutePath(), "-o", runtimeLL.getAbsolutePath())
                     .directory(runtimeC.getParentFile())
                     .redirectErrorStream(true)

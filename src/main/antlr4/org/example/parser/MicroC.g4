@@ -1,12 +1,6 @@
 grammar MicroC;
 
-// ---------------------------------------------------------------
-// Gramática tal como viene en el enunciado (esMicroC).
-// Cambios solo de notación ANTLR: comillas simples, '_' en vez de '-',
-// λ = alternativa vacía, y reglas puente hacia los tokens del lexer.
-// ---------------------------------------------------------------
-
-// Regla de arranque (agregada): obliga a leer el archivo completo
+// parser
 program : translation_unit EOF ;
 
 translation_unit
@@ -48,7 +42,7 @@ function_body
 
 declarations
     : declarations declaration
-    |                               // λ
+    |
     ;
 
 declaration
@@ -157,39 +151,27 @@ type
     | 'char'
     ;
 
-// ---------------------------------------------------------------
-// Reglas puente: los terminales de la tabla en minúscula
-// apuntan a tokens del lexer (en MAYÚSCULA).
-// ---------------------------------------------------------------
+// Puente.
 identifier       : IDENTIFIER ;
 integer_constant : INTEGER_CONSTANT ;
 string_constant  : STRING_CONSTANT ;
 char_constant    : CHAR_CONSTANT ;
 
-// Operadores (sección 'Operadores' del manual de Micro-C)
 eq_op  : '==' | '!=' ;
 rel_op : '<' | '<=' | '>' | '>=' ;
 add_op : '+' | '-' ;
 mul_op : '*' | '/' ;
 
-// ---------------------------------------------------------------
-// LEXER
-// ---------------------------------------------------------------
-// letra = '_' | a..z | A..Z ;  identificador = letra (letra | dígito)*
-// (la longitud máxima de 12 se valida después, no aquí)
+// lexeer
 IDENTIFIER       : [a-zA-Z_] [a-zA-Z_0-9]* ;
 
-// Decimal o hexadecimal estilo C (0xFB). El rango de 16 bits se valida después.
 INTEGER_CONSTANT : '0' [xX] [0-9a-fA-F]+
                  | [0-9]+
                  ;
 
-// Un solo carácter imprimible entre comillas simples, sin secuencias de escape
 CHAR_CONSTANT    : '\'' ~['\r\n] '\'' ;
 
-// Solo se permiten las secuencias \"  \n  \\ ; no puede pasar de una línea
 STRING_CONSTANT  : '"' ( '\\' ["n\\] | ~["\\\r\n] )* '"' ;
 
-// Ignorados: espacio, tab, CR, newline y comentarios /* ... */ (no anidados)
 WS      : [ \t\r\n]+ -> skip ;
 COMMENT : '/*' .*? '*/' -> skip ;

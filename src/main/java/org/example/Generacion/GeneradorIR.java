@@ -18,7 +18,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
     private final TablaSimbolos tabla;
     private final Set<String> funcionesDefinidas = new HashSet<>();
 
-    // true: aplica Constant Folding (plegado de constantes) mientras genera el IR.
+    // true: aplica Constant Folding mientras genera el IR.
     private final boolean optimizar;
     // Calculo para mostrar en el frontend
     private int plegadas;
@@ -130,7 +130,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
 
         return comparar(op, izq, der);
     }
-
+    // == !=
     @Override
     public Valor visitEquality_expression(
             MicroCParser.Equality_expressionContext ctx) {
@@ -152,7 +152,7 @@ public class GeneradorIR extends MicroCBaseVisitor<Valor> {
 
         return comparar(op, izq, der);
     }
-
+    // * /
     @Override
     public Valor visitTerm(MicroCParser.TermContext ctx) {
         if (ctx.mul_op() == null) return visit(ctx.factor());
